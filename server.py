@@ -1924,6 +1924,16 @@ WHATSAPP_VERIFY_TOKEN = os.environ.get("WHATSAPP_VERIFY_TOKEN", "club_alpha_stie
 META_WA_PHONE_NUMBER_ID = os.environ.get("META_WA_PHONE_NUMBER_ID", "1387014821165400")
 META_WA_ACCESS_TOKEN = os.environ.get("META_WA_ACCESS_TOKEN", "")
 _PROCESSED_WA_MSG_IDS = set()
+_WA_DEBUG_EVENTS = []
+
+def _log_wa_event(kind, detail):
+    _WA_DEBUG_EVENTS.append({
+        "ts": datetime.datetime.utcnow().isoformat(),
+        "kind": kind,
+        "detail": detail
+    })
+    if len(_WA_DEBUG_EVENTS) > 40:
+        del _WA_DEBUG_EVENTS[:-40]
 
 def _get_meta_wa_token():
     token = META_WA_ACCESS_TOKEN or os.environ.get("META_WA_ACCESS_TOKEN", "")
@@ -2023,9 +2033,11 @@ def send_meta_whatsapp_message(to_phone, text_message, phone_number_id=None):
     try:
         resp = requests.post(url, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"}, json=payload, timeout=10)
         print(f"[WA SENDER TEXT] -> {clean_to}: HTTP {resp.status_code}")
+        _log_wa_event("outbound", {"to": clean_to, "status": resp.status_code, "body": resp.text[:300]})
         return resp.status_code == 200
     except Exception as e:
         print(f"[WA SENDER ERROR] {e}")
+        _log_wa_event("outbound_error", {"to": clean_to, "error": str(e)})
         return False
 
 def send_meta_whatsapp_voice_note(to_phone, spoken_text, phone_number_id=None):
@@ -2103,6 +2115,10 @@ def _render_keep_alive_loop():
 
 threading.Thread(target=_render_keep_alive_loop, daemon=True).start()
 
+@app.route("/api/whatsapp/debug", methods=["GET"])
+def api_whatsapp_debug():
+    return jsonify({"count": len(_WA_DEBUG_EVENTS), "events": _WA_DEBUG_EVENTS}), 200
+
 @app.route("/api/whatsapp/voice-webhook", methods=["GET", "POST"])
 def api_whatsapp_voice_webhook():
     if request.method == "GET":
@@ -2118,6 +2134,7 @@ def api_whatsapp_voice_webhook():
         }), 200
 
     payload = request.get_json(silent=True) or request.form.to_dict() or {}
+    _log_wa_event("webhook_raw", str(payload)[:500])
     sender_phone = ""
     incoming_text = ""
     message_type = "text"
@@ -2130,9 +2147,12 @@ def api_whatsapp_voice_webhook():
             changes = entries[0].get("changes", [])
             if changes:
                 val = changes[0].get("value", {})
+                statuses = val.get("statuses", [])
+                if statuses:
+                    _log_wa_event("webhook_status", statuses[0])
                 msgs = val.get("messages", [])
                 if not msgs:
-                    # Il s'agit d'un accusé de réception (status: sent/delivered/read) -> ignorer
+                    # Il s'agit d'un accusé de réception (status: sent/delivered/read/failed) -> ignorer
                     return jsonify({"status": "IGNORED_STATUS_UPDATE"}), 200
                 m = msgs[0]
                 msg_id = m.get("id")
