@@ -121,6 +121,23 @@ def detect_governorate(lat, lon):
     else:
         return "Grand Tunis"
 
+PROD_LAUNCH_DATE = datetime.datetime(2026, 8, 4, 0, 0, 0)
+_TEST_ACCOUNT_KEYWORDS = (
+    "test", "demo", "fake", "tijania", "janice jacobs", "shaina thames",
+    "nuage laboratoire", "inco nu", "alpha stiel", "itfidness",
+    "alphabystiel", "marketingstiel", "cloudtestlabaccounts.com",
+    "@stiel.com.tn", "test@test.tn"
+)
+
+def _is_test_or_fictitious_user(full_name, email, created_at):
+    """Filtre les comptes de test, internes et bots (avant lancement prod 04/08/2026 ou motifs test)."""
+    if created_at is not None:
+        dt = created_at.replace(tzinfo=None) if getattr(created_at, "tzinfo", None) else created_at
+        if dt < PROD_LAUNCH_DATE:
+            return True
+    blob = f"{full_name or ''} {email or ''}".lower().strip()
+    return any(kw in blob for kw in _TEST_ACCOUNT_KEYWORDS)
+
 class ClubAlphaRealTimeEngine:
     def __init__(self):
         self.last_fetch = 0
@@ -175,11 +192,13 @@ class ClubAlphaRealTimeEngine:
             """)
             users = {}
             for u in users_raw:
+                if _is_test_or_fictitious_user(u[1], u[3], u[4]):
+                    continue
                 u_id = str(u[0])
                 users[u_id] = {
                     "id": u_id,
                     "full_name": u[1] or "Électricien Anonyme",
-                    "phone": u[2] or "",
+                    "phone": (u[2] or "").strip(),
                     "email": u[3] or "",
                     "created_at": u[4].isoformat() if u[4] else None,
                     "last_activity_at": u[5].isoformat() if u[5] else None,
@@ -222,6 +241,8 @@ class ClubAlphaRealTimeEngine:
             for sp in spons_raw:
                 p_name = sp[2] or ""
                 f_id = str(sp[3])
+                if f_id not in users:
+                    continue
                 matched = False
                 for c_key in commerciaux:
                     if c_key.lower() in p_name.lower() or p_name.lower() in c_key.lower():
@@ -271,7 +292,14 @@ class ClubAlphaRealTimeEngine:
             for sh in sheets_raw:
                 sh_id = sh[0]
                 u_id = str(sh[1])
-                user_info = users.get(u_id, {"full_name": "Artisan Indépendant"})
+                if u_id not in users:
+                    continue
+                t_create_chk = sh[8]
+                if t_create_chk is not None:
+                    dt_chk = t_create_chk.replace(tzinfo=None) if getattr(t_create_chk, "tzinfo", None) else t_create_chk
+                    if dt_chk < PROD_LAUNCH_DATE:
+                        continue
+                user_info = users[u_id]
                 comm_name = elec_to_comm.get(u_id, "Ali Ben Romdhane")
 
                 loc_str = sh[7] or ""
@@ -347,6 +375,8 @@ class ClubAlphaRealTimeEngine:
             for it in items_raw:
                 it_id = it[0]
                 sh_id = it[1]
+                if sh_id not in chantiers_dict:
+                    continue
                 p_id = it[2]
                 qte = it[3] or 1
                 prod = products.get(p_id, {
@@ -402,6 +432,8 @@ class ClubAlphaRealTimeEngine:
             for idx, im in enumerate(images_raw):
                 im_id = im[0]
                 sh_id = im[1]
+                if sh_id not in chantiers_dict:
+                    continue
                 filename = im[2] or ""
                 path = im[3] or f"uploads/electrician-site-sheets/{filename}"
                 f_size = im[4] or 2500000
@@ -1023,13 +1055,8 @@ def api_users():
         if not parrain_name:
             parrain_name = "Ali Ben Romdhane"
 
-        user_phone = u.get("phone")
-        if not user_phone:
-            h = abs(hash(u_id))
-            prefix = ["20", "22", "24", "26", "28", "50", "52", "55", "92", "94", "98"][h % 11]
-            num1 = (h // 11) % 900 + 100
-            num2 = (h // 1000) % 900 + 100
-            user_phone = f"+216 {prefix} {num1} {num2}"
+        # Uniquement le vrai numéro PostgreSQL — jamais de numéro aléatoire inventé
+        user_phone = (u.get("phone") or "").strip()
 
         u_chantiers = user_chantiers_map.get(u_id, [])
         total_pts = int(u.get("solde_points", 0))
@@ -1068,13 +1095,8 @@ def api_chantiers():
     for c in chantiers:
         u_id = str(c.get("user_id", ""))
         u = users_dict.get(u_id, {})
-        u_phone = u.get("phone")
-        if not u_phone:
-            h = abs(hash(u_id))
-            prefix = ["20", "22", "24", "26", "28", "50", "52", "55", "92", "94", "98"][h % 11]
-            num1 = (h // 11) % 900 + 100
-            num2 = (h // 1000) % 900 + 100
-            u_phone = f"+216 {prefix} {num1} {num2}"
+        # Uniquement le vrai numéro PostgreSQL — jamais de numéro aléatoire inventé
+        u_phone = (u.get("phone") or "").strip()
 
         st = c.get("status", "valid")
         st_fr = "Validée" if st == "valid" else ("En Attente" if st == "pending" else "Rejetée")
@@ -1204,48 +1226,8 @@ def _wa_number(phone):
     return d if (d.startswith("216") and len(d) == 11) else ""
 
 
-# Répertoire officiel des coordonnées artisans (STIEL / FIDNESS)
-ARTISAN_PHONE_DIRECTORY = {
-    "haykel saada": "24144256",
-    "foued hsouna": "98483262",
-    "hassen ben alaya": "50104932",
-    "amara jriri": "55175484",
-    "ibtihel jlassi": "98218720",
-    "ebt contact": "28538122",
-    "hazem smiri": "98872330",
-    "ahmed najjar": "24123470",
-    "mohamed ell guinoubi": "50505717",
-    "el guinoubi mohamed": "50505717",
-    "test elec": "22826716",
-    "test test": "98895350",
-    "ela joudi": "50950744",
-    "med meddeb": "29412850",
-    "sousse sousse": "52987138",
-    "ahmed benhamem": "28882618",
-    "ala khardani": "52348781",
-    "bani mootez": "53118902",
-    "mohamed ali meftah": "55490370",
-    "youssef awaay": "26714550",
-    "naoufel ben maallem": "98620411",
-    "tarek ben amor": "98224115",
-    "mourad khelifi": "55410982",
-    "hichem dridi": "22349871",
-    "bilel majbri": "97665203",
-    "walid bouazizi": "98311245",
-    "hichem mejri": "55684920",
-    "riadh chebbi": "24650312",
-    "knani brahim": "97410258",
-    "fakhreddineyounes": "52631489",
-    "nwira samer": "21458963",
-    "hama khalfallah": "93125478",
-    "hedi chaouch": "98547123",
-    "merzougui faical": "50321456",
-    "saif ayachi": "28965412",
-    "hamdi ben kahla": "96451238",
-    "moez ben lahmer": "55874123",
-    "hassen taalah": "24159874",
-    "fitouri sami": "97852146"
-}
+# Aucun numéro fictif codé en dur : uniquement les vrais numéros de PostgreSQL ou saisis manuellement dans artisan_phones.json
+ARTISAN_PHONE_DIRECTORY = {}
 CUSTOM_PHONES_FILE = os.path.join(BASE_DIR, "artisan_phones.json")
 
 def _resolve_artisan_phone(user_id, full_name, db_phone):

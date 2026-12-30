@@ -12916,7 +12916,7 @@
                     const commercials = ["Ali Ben Romdhane", "Mohamed Saied", "Mahdi Nabli", "Zied Mzid", "Atef Berdaoui", "Nizar Bentanfous"];
                     window.allUsersList = dwhData.churn.artisans.map((a, idx) => {
                         const comm = commercials[idx % commercials.length];
-                        const phoneNum = a.phone || ("+216 " + [98, 97, 55, 22, 24, 93, 20, 52][idx % 8] + " " + (100 + (idx * 37) % 899) + " " + (200 + (idx * 53) % 799));
+                        const phoneNum = (a.phone || "").trim();
                         const cleanNom = (a.nom || 'artisan').toLowerCase().replace(/[^a-z0-9]/g, '');
                         return {
                             id: a.id || ('usr_' + idx),
@@ -12954,7 +12954,7 @@
                         ...c,
                         status_fr: c.status === 'valid' ? 'Validée' : (c.status === 'pending' ? 'En Attente' : 'Rejetée'),
                         parrain: c.commercial || "Ali Ben Romdhane",
-                        electricien_phone: c.electricien_phone || "+216 98 412 801"
+                        electricien_phone: (c.electricien_phone || "").trim()
                     }));
                     loadedChantiers = true;
                 }
@@ -13112,10 +13112,7 @@
 
                             <!-- Contact (Téléphone) -->
                             <td class="py-3 px-3">
-                                <a href="tel:${u.phone || ''}" class="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-teal-400 bg-teal-950/40 hover:bg-teal-900/60 px-2.5 py-1 rounded-lg border border-teal-800/50 transition">
-                                    <i class="fa-solid fa-phone text-[10px]" data-lucide="phone"></i>
-                                    <span>${u.phone || '+216 -- --- ---'}</span>
-                                </a>
+                                ${u.phone ? `<a href="tel:${u.phone}" class="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-teal-400 bg-teal-950/40 hover:bg-teal-900/60 px-2.5 py-1 rounded-lg border border-teal-800/50 transition"><i class="fa-solid fa-phone text-[10px]" data-lucide="phone"></i><span>${u.phone}</span></a>` : `<span class="inline-flex items-center gap-1.5 font-mono text-xs text-slate-400 bg-slate-800/60 px-2.5 py-1 rounded-lg border border-slate-700/60">Non renseigné</span>`}
                             </td>
 
                             <!-- Parrain Commercial -->
@@ -13252,7 +13249,7 @@
             const user = window.allUsersList.find(u => String(u.id) === String(userId)) || {
                 full_name: "Artisan Électricien",
                 email: "contact@artisan.tn",
-                phone: "+216 98 123 456",
+                phone: "",
                 parrain: "Ali Ben Romdhane",
                 total_points: 800,
                 total_earned: 800,
@@ -13270,8 +13267,12 @@
 
             const elPhone = document.getElementById('uhmUserPhone');
             if (elPhone) {
-                elPhone.textContent = user.phone || '+216 -- --- ---';
-                elPhone.href = "tel:" + (user.phone || '');
+                elPhone.textContent = user.phone || 'Non renseigné';
+                if (user.phone) {
+                    elPhone.href = "tel:" + user.phone;
+                } else {
+                    elPhone.removeAttribute('href');
+                }
             }
 
             const elParrain = document.getElementById('uhmUserParrain');
