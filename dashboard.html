@@ -13491,10 +13491,7 @@
                             <td class="py-3 px-3">
                                 <div class="font-bold text-slate-200 text-xs">${c.electricien || 'Électricien STIEL'}</div>
                                 <div class="mt-0.5">
-                                    <a href="tel:${c.electricien_phone || '+216 98 412 801'}" class="text-[11px] text-teal-400 font-mono hover:underline flex items-center gap-1">
-                                        <i class="fa-solid fa-phone text-[9px]" data-lucide="phone"></i>
-                                        <span>${c.electricien_phone || '+216 98 412 801'}</span>
-                                    </a>
+                                    ${c.electricien_phone ? `<a href="tel:${c.electricien_phone}" class="text-[11px] text-teal-400 font-mono hover:underline flex items-center gap-1"><i class="fa-solid fa-phone text-[9px]" data-lucide="phone"></i><span>${c.electricien_phone}</span></a>` : `<span class="text-[11px] text-slate-400 font-mono">Non renseigné</span>`}
                                 </div>
                             </td>
 
@@ -13601,7 +13598,7 @@
                 const id = c.id;
                 const titre = (c.title || '').replace(/;/g, ',');
                 const elec = (c.electricien || '').replace(/;/g, ',');
-                const tel = (c.electricien_phone || '+216 98 412 801').replace(/;/g, ',');
+                const tel = (c.electricien_phone || 'Non renseigné').replace(/;/g, ',');
                 const parrain = (c.parrain || c.commercial || 'Ali Ben Romdhane').replace(/;/g, ',');
                 const gouv = (c.gouvernorat || 'Monastir').replace(/;/g, ',');
                 const st = (c.status_fr || c.status || 'Validée').replace(/;/g, ',');
@@ -13635,7 +13632,7 @@
                 id: chantierId,
                 title: "Chantier Résidentiel STIEL",
                 electricien: "Nebil Brahm",
-                electricien_phone: "+216 98 412 801",
+                electricien_phone: "",
                 parrain: "Mahdi Nabli",
                 status: "valid",
                 status_fr: "Validée",
@@ -13672,7 +13669,7 @@
             }
 
             const elElec = document.getElementById('cdmElectricienName');
-            if (elElec) elElec.textContent = `${chantier.electricien || 'Électricien STIEL'} (${chantier.electricien_phone || '+216 98 412 801'})`;
+            if (elElec) elElec.textContent = chantier.electricien_phone ? `${chantier.electricien || 'Électricien STIEL'} (${chantier.electricien_phone})` : `${chantier.electricien || 'Électricien STIEL'}`;
 
             const elParrain = document.getElementById('cdmParrainName');
             if (elParrain) elParrain.textContent = chantier.parrain || chantier.commercial || 'Ali Ben Romdhane';
